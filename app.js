@@ -6,7 +6,7 @@
    ========================================================================= */
 
 const STORE_KEY = 'liftlog.v1';
-const APP_VERSION = '1.8 (Nov 25, 2026)';
+const APP_VERSION = '1.9 (Dec 8, 2026)';
 
 // ---------- helpers ----------
 const $ = (s, el = document) => el.querySelector(s);
@@ -567,17 +567,25 @@ function exerciseCard(w, e, i) {
   const setup = S.setup[keyOf(e.name)] || {};
   const best = e.type === 'reps' ? bestE1rm(e.name, w.id) : 0;
   const cues = cuesFor(e.name) || cuesFor(e.base || '');
+  const demo = demoFor(e.name) || demoFor(e.base || '');
+  const howTo = cues || demo;
   const firstBig = e.compound && e.type === 'reps' && w.exercises.find((x) => x.compound && x.type === 'reps') === e;
   return `<div class="card ex-card">
     <div class="ex-head">
       <div class="grow">
-        <div class="ex-name ${cues ? 'tap' : ''}" ${cues ? `data-a="cues" data-u="${esc(e.uid)}"` : ''}>${esc(e.name)}${cues ? ' <span class="cue-i" aria-hidden="true">ⓘ</span>' : ''} ${statusTag(sug.status)}</div>
-        ${cues && ui.cues[e.uid] ? `<div class="cues">${esc(cues)}</div>` : ''}
+        <div class="ex-name">${esc(e.name)} ${statusTag(sug.status)}</div>
+        ${howTo ? `<button class="howto ${ui.cues[e.uid] ? 'on' : ''}" data-a="cues" data-u="${esc(e.uid)}" aria-expanded="${!!ui.cues[e.uid]}">${ui.cues[e.uid] ? 'Hide how-to' : '▶ How to'}</button>` : ''}
+
         <div class="ex-meta">${esc(e.muscle || '')}${e.muscle ? ' · ' : ''}Target ${targetText(asTemplate(e))}${e.compound ? ' · rest 2–3 min' : ''}${best ? ` · e1RM best ${Math.round(best)}` : ''}</div>
       </div>
       <button class="icon-btn" data-a="ex-up" data-i="${i}" aria-label="Move up" ${i === 0 ? 'disabled' : ''}>↑</button>
       <button class="icon-btn" data-a="ex-menu" data-i="${i}" aria-label="More">⋯</button>
     </div>
+    ${howTo && ui.cues[e.uid] ? `<div class="howto-panel">
+      ${demoHtml(e.name, demo)}
+      ${cues ? `<div class="cues">${esc(cues)}</div>` : ''}
+      <a class="video-link" href="${videoLink(e.name)}" target="_blank" rel="noopener">▶ Watch a video ↗</a>
+    </div>` : ''}
     ${variantPicker(w, e, i)}
     <div id="exmenu-${i}" class="hidden" style="margin-top:10px">
       <div class="chips">
@@ -859,6 +867,7 @@ function viewPlan() {
 
   <div class="card stack">
     <div class="row between"><h2>Your data</h2><span class="tiny muted">Version ${APP_VERSION}</span></div>
+    <p class="tiny muted" style="margin:0">Exercise photos: <a href="https://github.com/yuhonas/free-exercise-db" target="_blank" rel="noopener">Free Exercise DB</a> (public domain). Food data: USDA FoodData Central and Open Food Facts.</p>
     <p class="small muted" style="margin:0">Everything is stored on this device only. Export a backup now and then, and import it on a new phone.</p>
     <div class="row wrap">
       <button class="btn" data-a="export">Export backup</button>
