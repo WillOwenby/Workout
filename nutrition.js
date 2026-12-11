@@ -326,7 +326,8 @@ function viewDiary() {
   const t = dietTotals(d);
   const st = S.settings;
   const isToday = d === today();
-  const remaining = Math.round(st.calGoal - t.cal);
+  const burned = exerciseKcal(d);
+  const remaining = Math.round(calBudget(d) - t.cal);
   return `
   <div class="card row between">
     <button class="icon-btn" data-a="diet-date" data-n="-1" aria-label="Previous day">‹</button>
@@ -338,7 +339,8 @@ function viewDiary() {
     <div class="small muted" style="margin-bottom:4px">Calories remaining</div>
     <div class="cal-eq num">
       <div><b>${Number(st.calGoal).toLocaleString()}</b><span>Goal</span></div><i>−</i>
-      <div><b>${Math.round(t.cal).toLocaleString()}</b><span>Food</span></div><i>=</i>
+      <div><b>${Math.round(t.cal).toLocaleString()}</b><span>Food</span></div>
+      ${st.addExercise ? `<i>+</i><div><b>${burned.toLocaleString()}</b><span>Exercise</span></div>` : ''}<i>=</i>
       <div class="${remaining < 0 ? 'neg' : 'pos'}"><b>${remaining.toLocaleString()}</b><span>Remaining</span></div>
     </div>
     <hr>
@@ -368,6 +370,8 @@ function viewDiary() {
       </div>
     </div>`;
   }).join('')}
+
+  ${activityCard(d)}
 
   <div class="card row between">
     <span>Water <span class="muted small">${t.water} / ${st.waterGoal} glasses</span></span>

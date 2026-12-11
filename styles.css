@@ -345,3 +345,9 @@ select.variant { margin-top: 10px; width: 100%; min-height: 36px; padding: 6px 3
   .demo .d2 { position: static; opacity: 1; animation: none; }
 }
 .video-link { display: inline-block; margin-top: 6px; font-size: 13px; font-weight: 600; color: var(--accent); text-decoration: none; }
+
+/* Hold timer */
+.rest.hold { border-color: var(--protein); }
+.rest.hold.done { border-color: var(--good); }
+.hold-btn { margin: 2px 0 8px; font-weight: 600; }
+.cardio-chip { font-weight: 600; }

@@ -45,16 +45,19 @@ function checkinData() {
   const prev = S.checkins.at(-1);
   // Blend with the last estimate so one noisy fortnight doesn't swing the goal.
   const tdee = prev?.tdee ? prev.tdee * 0.5 + raw * 0.5 : raw;
+  // When workout calories are added back each day, set the base goal without them so they aren't counted twice.
+  const avgEx = sum(days.map(exerciseKcal)) / days.length;
+  const base = st.addExercise ? tdee - avgEx : tdee;
   const delta = num(S.profile.goal) ?? -500;
   const floor = S.profile.sex === 'f' ? 1200 : 1500;
   const cur = Number(st.calGoal) || 2000;
-  let cal = Math.max(floor, Math.round((tdee + delta) / 10) * 10);
+  let cal = Math.max(floor, Math.round((base + delta) / 10) * 10);
   const capped = Math.abs(cal - cur) > MAX_WEEKLY_CHANGE;
   if (capped) cal = cur + Math.sign(cal - cur) * MAX_WEEKLY_CHANGE;
   const protein = Number(st.proteinGoal) || 150;
   const fat = Math.round((cal * 0.25) / 9);
   const carbs = Math.max(0, Math.round((cal - protein * 4 - fat * 9) / 4));
-  return { ...out, intake, ratePerWeek: perDay * 7, tdee, cal, protein, fat, carbs, capped, cur, onTrack: Math.abs(cal - cur) < 50, goalLabel: GOAL_LABELS[String(delta)] || 'your goal' };
+  return { ...out, intake, ratePerWeek: perDay * 7, tdee, avgEx: st.addExercise ? Math.round(avgEx) : 0, cal, protein, fat, carbs, capped, cur, onTrack: Math.abs(cal - cur) < 50, goalLabel: GOAL_LABELS[String(delta)] || 'your goal' };
 }
 
 function checkinDue() {
@@ -74,7 +77,7 @@ function checkinCard() {
   return `<div class="card coach">
     <div class="row between"><h2>Weekly check-in</h2><span class="tag">Coach</span></div>
     <p class="small" style="margin:4px 0 8px">Last 2 weeks you averaged <b>${Math.round(c.intake).toLocaleString()} kcal</b>/day and your weight trend is <b>${rate > 0 ? '+' : ''}${rate} ${U}/week</b>.
-      That puts your real maintenance around <b>${(Math.round(c.tdee / 10) * 10).toLocaleString()} kcal</b>.</p>
+      That puts your real maintenance around <b>${(Math.round(c.tdee / 10) * 10).toLocaleString()} kcal</b>${c.avgEx >= 20 ? ` (including about ${c.avgEx} a day from exercise, which is added back on the days you train)` : ''}.</p>
     ${c.onTrack ? `<p class="small" style="margin:0 0 10px">You're on track to ${esc(c.goalLabel)} — keep <b>${c.cur.toLocaleString()} kcal</b>.</p>
       <button class="btn primary block" data-a="checkin" data-apply="0">Got it</button>`
       : `<p class="small" style="margin:0 0 10px">To ${esc(c.goalLabel)}: <b>${c.cal.toLocaleString()} kcal</b> · P ${c.protein} g · C ${c.carbs} g · F ${c.fat} g${c.capped ? ` <span class="muted">(changed by ${MAX_WEEKLY_CHANGE} kcal max per week to keep it gradual)</span>` : ''}.</p>
@@ -119,7 +122,7 @@ function viewSummary(id) {
   return `
   <div class="card hero d-${esc(w.dayId)}" style="text-align:center">
     <div class="big">${esc(w.name)} done 💪</div>
-    <div class="small muted">${fmtDate(w.date)}${st.dur ? ` · ${st.dur} min` : ''} · ${st.sets} sets</div>
+    <div class="small muted">${fmtDate(w.date)}${st.dur ? ` · ${st.dur} min` : ''} · ${st.sets} sets · ~${workoutBurn(w)} kcal burned</div>
   </div>
   <div class="grid3">
     <div class="stat"><div class="v">${w.prs?.length || 0}</div><div class="l">PRs</div></div>
