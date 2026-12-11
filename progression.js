@@ -123,6 +123,8 @@ function progressionCore(e, w) {
   const res = (o) => ({ status, canReset: false, inc, good: false, perSet: [], last: '', target, src: null, ...o });
   const scheme = isScheme(tmpl) ? tmpl.scheme : null;
   if (!prior) {
+    if (tmpl.type === 'time') return res({ text: `First time: hold with good form for about ${tmpl.repMin} seconds. Tap ⏱ Start timer so you don't have to count.` });
+    if (tmpl.type === 'cardio') return res({ text: `First time: ${tmpl.repMin}–${tmpl.repMax} minutes at an easy to moderate pace.` });
     return res({ text: scheme ? `First time: start light and go heavier each set (${scheme.join(' / ')} reps), last set hardest.` : 'First time: pick a weight you can do with good form and stop at the effort target.' });
   }
 

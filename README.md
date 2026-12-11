@@ -42,6 +42,9 @@ It's a plain HTML/CSS/JS web app with no build step and no account. Your data st
 
 ## Coach features
 
+- **Calories burned:** each workout gets an estimate from its length, your bodyweight and your effort rating, using MET values from the 2024 Adult Compendium of Physical Activities (weight training 3.5, hard 5.0, very hard 6.0; cardio by type). Only calories above rest are counted. You can log other activity (walks, runs, cycling…) in **Diet → Exercise**. By default these are added to your daily budget (*Goal − Food + Exercise = Remaining*); turn that off in Plan → Settings. The weekly check-in accounts for them so they aren't counted twice.
+- **Hold timer:** planks and other timed sets (and cardio) get **⏱ Start timer**, with a 3-second get-ready countdown, a count-up toward the target, a beep at the target, and **Done** to save the time and start your rest.
+
 - **Weekly check-in** (Today): once you have about 2 weeks of food logs and weigh-ins, the app estimates your real maintenance calories from your weight trend and what you ate. It then suggests a new calorie and macro goal for your target rate, changing by at most 250 kcal a week. Tap **Apply** or **Not now**.
 - **Workout summary** after finishing: PRs, lifts that went up, volume compared with last time, and one focus for next time (for example, try an alternative for a stalled lift).
 - **"How do you feel?"** in the workout header: *Rough* keeps last time's weights and adds a rep in reserve, while *Great* allows two jumps on lifts you nailed.

@@ -6,7 +6,7 @@
    ========================================================================= */
 
 const STORE_KEY = 'liftlog.v1';
-const APP_VERSION = '1.9 (Dec 8, 2026)';
+const APP_VERSION = '1.10 (Dec 11, 2026)';
 
 // ---------- helpers ----------
 const $ = (s, el = document) => el.querySelector(s);
@@ -140,7 +140,7 @@ function defaultState() {
     settings: {
       unit: 'lb', increment: 5, restCompound: 150, restIsolation: 90,
       calGoal: 2200, proteinGoal: 180, carbGoal: 200, fatGoal: 70, waterGoal: 8,
-      goalWeight: '', programStart: mondayOf(today()), autoRest: true, deloadWeek4: false,
+      goalWeight: '', programStart: mondayOf(today()), autoRest: true, deloadWeek4: false, addExercise: true,
     },
     goalNotes: '',
     program: DEFAULT_PROGRAM(),
@@ -154,6 +154,7 @@ function defaultState() {
     meals: [],  // saved meals: { id, name, items: [entries] }
     profile: {}, // calorie calculator inputs
     checkins: [], // weekly check-ins: { date, tdee, intake, rate, applied }
+    activity: {}, // 'YYYY-MM-DD' -> [{ id, name, min, kcal }] logged outside workouts
   };
 }
 function load() {
@@ -482,7 +483,7 @@ function viewToday() {
   <div class="card">
     <div class="row between"><h2>Nutrition</h2><button class="btn sm ghost" data-a="tab" data-tab="diet">Log food ›</button></div>
     <div class="row" style="gap:16px;align-items:center">
-      ${ring(totals.cal, st.calGoal)}
+      ${ring(totals.cal, calBudget(t))}
       <div class="grow">
         ${macroRow('Protein', totals.p, st.proteinGoal, 'var(--protein)')}
         ${macroRow('Carbs', totals.c, st.carbGoal, 'var(--carbs)')}
@@ -618,6 +619,10 @@ function exerciseCard(w, e, i) {
       }).join('')}</tbody>
     </table>
     ${rirPicker(e, i, e.type === 'reps' ? sessionRir(w) : null)}
+    ${(e.type === 'time' || e.type === 'cardio') && e.sets.some((s) => !s.done) ? (() => {
+      const j = e.sets.findIndex((s) => !s.done);
+      return `<button class="btn block hold-btn" data-a="hold-start" data-i="${i}">⏱ Start timer · set ${j + 1} (target ${fmtClock(holdTarget(e, j))})</button>`;
+    })() : ''}
     <div class="row"><button class="btn sm grow" data-a="set-add" data-i="${i}">+ Add set</button><button class="btn sm grow" data-a="set-remove" data-i="${i}" ${e.sets.length <= 1 ? 'disabled' : ''}>− Remove set</button></div>
   </div>`;
 }
@@ -766,7 +771,7 @@ function workoutCard(w) {
   return `<div class="card day-card d-${esc(w.dayId)}">
     <div class="row between" data-a="open-workout" data-id="${w.id}" style="cursor:pointer">
       <div><div>${dayTag(w.dayId, w.name)} <span class="small muted">${fmtDate(w.date)}</span></div>
-        <div class="small muted" style="margin-top:4px">${st.sets} sets · ${Math.round(st.volume).toLocaleString()} ${unit()} volume${st.dur ? ` · ${st.dur} min` : ''}${w.effort ? ` · effort ${w.effort}/5` : ''}${w.prs?.length ? ` · <span class="pr">${w.prs.length} PR</span>` : ''}</div></div>
+        <div class="small muted" style="margin-top:4px">${st.sets} sets · ${Math.round(st.volume).toLocaleString()} ${unit()} volume${st.dur ? ` · ${st.dur} min` : ''} · ~${workoutBurn(w)} kcal${w.effort ? ` · effort ${w.effort}/5` : ''}${w.prs?.length ? ` · <span class="pr">${w.prs.length} PR</span>` : ''}</div></div>
       <span class="muted">${open ? '–' : '+'}</span>
     </div>
     ${open ? `<div style="margin-top:10px">
@@ -844,6 +849,7 @@ function viewPlan() {
         ${field('Rest: isolation (sec)', `<input type="number" data-in="setting" data-f="restIsolation" value="${esc(st.restIsolation)}">`)}
       </div>
       <p class="tiny muted" style="margin:0">Big lower-body lifts (leg press, squat, RDL) use double the default jump. Change any exercise from its ⋯ menu or under baseline weights.</p>
+      <label class="row small"><input type="checkbox" data-in="setting" data-f="addExercise" ${st.addExercise ? 'checked' : ''} style="width:auto;min-height:0"> Add calories burned from workouts and activity to my daily calorie budget</label>
       <label class="row small"><input type="checkbox" data-in="setting" data-f="autoRest" ${st.autoRest ? 'checked' : ''} style="width:auto;min-height:0"> Start rest timer automatically when a set is completed</label>
       <label class="row small"><input type="checkbox" data-in="setting" data-f="deloadWeek4" ${st.deloadWeek4 ? 'checked' : ''} style="width:auto;min-height:0"> Make Week 4 of each cycle a lighter week (about 90% weight, one less set)</label>
       <div class="grid2">
@@ -958,6 +964,55 @@ function renderRest() {
     beep();
   }
 }
+// ---------- hold timer (planks and other timed sets, cardio) ----------
+let hold = null; // { i, j, name, kind, target (sec), readyEnd, start, alerted, wake }
+/** Target for a timed set in seconds: what's typed, else the suggestion, else the bottom of the range. */
+function holdTarget(e, j) {
+  const s = e.sets[j];
+  const sug = progressionFor(e, S.active).perSet[j] || progressionFor(e, S.active).perSet.at(-1) || {};
+  if (e.type === 'cardio') return Math.round((num(s.w) ?? num(sug.w) ?? e.repMin ?? 10) * 60);
+  return num(s.r) ?? num(sug.r) ?? e.repMin ?? 30;
+}
+function startHold(i) {
+  const e = S.active.exercises[i];
+  const j = e.sets.findIndex((s) => !s.done);
+  if (j < 0) return toast('All sets done');
+  rest = null; renderRest();
+  const t0 = Date.now() + 3000;
+  hold = { i, j, name: e.name, kind: e.type, target: holdTarget(e, j), readyEnd: t0, start: t0, alerted: false, went: false };
+  try { navigator.wakeLock?.request('screen').then((l) => { if (hold) hold.wake = l; else l.release(); }).catch(() => {}); } catch (err) { /* not supported */ }
+  renderHold();
+}
+function stopHold() {
+  try { hold?.wake?.release(); } catch (err) { /* already released */ }
+  hold = null; renderHold();
+}
+function renderHold() {
+  const el = $('#hold');
+  if (!hold) { el.classList.add('hidden'); return; }
+  const now = Date.now();
+  el.classList.remove('hidden');
+  if (now < hold.readyEnd) {
+    el.classList.remove('done');
+    el.innerHTML = `<div class="t">${Math.ceil((hold.readyEnd - now) / 1000)}</div>
+      <div class="grow" style="min-width:0"><div class="tiny muted ellipsis">Get ready · ${esc(hold.name)} · set ${hold.j + 1}</div><div class="small">Target ${fmtClock(hold.target)}</div></div>
+      <button class="btn sm" data-a="hold-cancel">Cancel</button>`;
+    return;
+  }
+  if (!hold.went) { hold.went = true; beep(); }
+  const secs = (now - hold.start) / 1000;
+  const hit = secs >= hold.target;
+  el.classList.toggle('done', hit);
+  el.innerHTML = `<div class="t">${fmtClock(secs)}</div>
+    <div class="grow" style="min-width:0"><div class="tiny muted ellipsis" style="margin-bottom:4px">${hit ? 'Target hit — keep going or tap Done' : `${esc(hold.name)} · set ${hold.j + 1} · target ${fmtClock(hold.target)}`}</div>${bar(Math.min(secs, hold.target), hold.target, hit ? 'var(--good)' : 'var(--accent)')}</div>
+    <button class="btn sm" data-a="hold-cancel">Cancel</button><button class="btn sm primary" data-a="hold-done">Done</button>`;
+  if (hit && !hold.alerted) {
+    hold.alerted = true;
+    try { navigator.vibrate?.([200, 100, 200]); } catch (err) { /* not supported */ }
+    beep();
+  }
+}
+
 let audioCtx;
 function beep() {
   try {
@@ -969,13 +1024,14 @@ function beep() {
   } catch (e) { /* audio not available */ }
 }
 setInterval(() => {
+  if (hold) renderHold();
   if (rest) {
     const left = (rest.end - Date.now()) / 1000;
     if (left > -30) renderRest(); else { rest = null; renderRest(); }
   }
   const el = $('#elapsed');
   if (el && S.active) el.textContent = fmtClock((Date.now() - S.active.startedAt) / 1000);
-}, 500);
+}, 250);
 
 // ---------- actions ----------
 const actions = {
@@ -1062,6 +1118,7 @@ const actions = {
     }
     if (!w.finishedAt || !w.editing) w.finishedAt = Date.now();
     if (w.durationMin == null) w.durationMin = Math.max(1, Math.round((w.finishedAt - w.startedAt) / 60000));
+    w.kcal = workoutKcal(w);
     // PRs vs. everything logged before this workout
     w.prs = [];
     for (const e of w.exercises) {
@@ -1074,7 +1131,7 @@ const actions = {
     delete w.editing;
     S.workouts = S.workouts.filter((x) => x.id !== w.id).concat(w);
     S.active = null;
-    rest = null;
+    rest = null; stopHold();
     save();
     ui.openWorkout = w.id;
     ui.calSel = w.date; ui.calMonth = w.date.slice(0, 7);
@@ -1088,17 +1145,34 @@ const actions = {
       if (!confirm('Cancel editing? Changes since you opened it will be lost.')) return;
       S.workouts.push(w.editing);
     } else if (!confirm('Discard this workout? Logged sets will be lost.')) return;
-    S.active = null; rest = null;
+    S.active = null; rest = null; stopHold();
     save(); go(w.editing ? 'history' : 'train');
   },
   'rest-add'(d) { if (rest) { rest.end += Number(d.n) * 1000; rest.total = Math.max(rest.total + Number(d.n), 1); rest.alerted = false; renderRest(); } },
   'rest-stop'() { rest = null; renderRest(); },
+  'hold-start'(d) { startHold(Number(d.i)); },
+  'hold-cancel'() { stopHold(); },
+  'hold-done'() {
+    if (!hold) return;
+    const secs = Math.round((Date.now() - hold.start) / 1000);
+    const e = S.active?.exercises[hold.i];
+    const s = e?.sets[hold.j];
+    if (!s || secs <= 0) { stopHold(); return; }
+    if (hold.kind === 'cardio') s.w = String(r1(secs / 60)); else s.r = String(secs);
+    s.done = true;
+    const j = hold.j;
+    stopHold();
+    if (S.settings.autoRest && e.sets.some((x) => !x.done)) startRest(S.settings.restIsolation, e.name);
+    save(); render();
+    toast(`Set ${j + 1}: ${e.type === 'cardio' ? `${s.w} min` : `${secs}s`} saved`);
+  },
 
   // diet (see nutrition.js)
   ...nutritionActions,
   ...progressionActions,
   ...exerciseActions,
   ...coachActions,
+  ...activityActions,
   cues(d) { ui.cues[d.u] = !ui.cues[d.u]; render(); },
 
   // body
@@ -1216,7 +1290,7 @@ function onField(ev) {
     const k = keyOf(el.dataset.name);
     S.setup[k] = { ...(S.setup[k] || {}), [f || 'setting']: val };
   } else if (kind === 'setting') {
-    S.settings[f] = ['unit', 'programStart', 'goalWeight', 'autoRest', 'usdaKey', 'deloadWeek4'].includes(f) ? val : (num(val) ?? val);
+    S.settings[f] = ['unit', 'programStart', 'goalWeight', 'autoRest', 'usdaKey', 'deloadWeek4', 'addExercise'].includes(f) ? val : (num(val) ?? val);
   } else if (kind === 'profile') {
     S.profile[f] = val;
   } else if (kind === 'goal-notes') {
