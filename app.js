@@ -6,7 +6,7 @@
    ========================================================================= */
 
 const STORE_KEY = 'liftlog.v1';
-const APP_VERSION = '1.10 (Dec 11, 2026)';
+const APP_VERSION = '1.11 (Dec 11, 2026)';
 
 // ---------- helpers ----------
 const $ = (s, el = document) => el.querySelector(s);
@@ -209,6 +209,7 @@ const ui = {
   openWorkout: null,
   cues: {},        // exercise uids with form cues expanded
   exSearch: null,
+  actOther: false,  // show the "other cardio" picker
   summary: null,    // id of a just-finished workout to summarise   // quick exercise search: { mode: 'add' | 'swap', i, q, group }
 };
 let rest = null; // { end, total, name }
@@ -457,6 +458,7 @@ function viewToday() {
   return `
   ${hero}
   ${checkinCard()}
+  ${cardioCard(t)}
   <div class="card">
     <div class="row between"><h2>This week</h2><span class="small muted">${weekCount} workout${weekCount === 1 ? '' : 's'}</span></div>
     <div class="week-dots">${week.map((d) => {
@@ -514,6 +516,7 @@ function viewTrainPicker() {
   const rec = recommendedDay();
   const ci = cycleInfo();
   return `
+  ${cardioCard()}
   <p class="muted small" style="margin:0 0 12px">Cycle ${ci.cycle} · Week ${ci.week} of 4 — ${esc(WEEK_NOTES[ci.week - 1])}${deloadActive(today()) ? ' <b>Lighter week is on:</b> suggestions use about 90% weight and one less set.' : ''}</p>
   ${S.program.map((d) => {
     const last = finished().find((w) => w.dayId === d.id);

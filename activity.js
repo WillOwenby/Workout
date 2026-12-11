@@ -59,6 +59,55 @@ function exerciseKcal(date) {
 /** Calorie budget for a date: the goal, plus exercise when that setting is on. */
 const calBudget = (date) => Number(S.settings.calGoal) + (S.settings.addExercise ? exerciseKcal(date) : 0);
 
+// ---------- one-tap cardio ----------
+const shortName = (n) => n.replace(/\s*\(.*\)$/, '');
+const metOf = (name) => (ACTIVITIES.find(([n]) => n === name) || [, 3.5])[1];
+
+/** Your usual cardio: most recent distinct activity + length first; a 20-min walk if nothing's logged yet. */
+function quickCardio(limit = 3) {
+  const seen = new Map();
+  for (const d of Object.keys(S.activity).sort().reverse()) {
+    for (const a of [...S.activity[d]].reverse()) {
+      const k = `${a.name}|${a.min}`;
+      if (!seen.has(k)) seen.set(k, { name: a.name, min: a.min });
+      if (seen.size >= limit) break;
+    }
+    if (seen.size >= limit) break;
+  }
+  if (!seen.size) seen.set('walk', { name: 'Walking (moderate pace)', min: 20 });
+  return [...seen.values()];
+}
+
+function cardioChips(date) {
+  const kg = weightKg(date).kg;
+  return quickCardio().map((q) => `<button class="chip cardio-chip" data-a="act-quick" data-d="${date}" data-n="${esc(q.name)}" data-m="${q.min}">+ ${esc(shortName(q.name))} ${q.min} min · ${Math.round(kcalFor(metOf(q.name), kg, q.min))} kcal</button>`).join('');
+}
+function otherCardioRow(date) {
+  return `<div class="row" style="margin-top:8px">
+      <select id="act-type" class="grow" style="min-width:0">${ACTIVITIES.map(([n], k) => `<option value="${k}">${esc(n)}</option>`).join('')}</select>
+      <input id="act-min" type="number" inputmode="numeric" placeholder="min" style="width:72px">
+      <button class="btn sm" data-a="act-add" data-d="${date}">Add</button>
+    </div>`;
+}
+function activityRows(date, deletable = true) {
+  return activitiesOn(date).map((a, k) => `<div class="list-item"><div class="grow"><div>${esc(a.name)}</div><div class="food-macros">${a.min} min · estimate</div></div>
+      <div class="num" style="text-align:right">${a.kcal}<div class="tiny muted">kcal</div></div>${deletable ? `<button class="icon-btn" data-a="act-del" data-d="${date}" data-k="${k}" aria-label="Delete">✕</button>` : ''}</div>`).join('');
+}
+
+/** Compact cardio card for Today and Train: one-tap adds for your usual cardio. */
+function cardioCard(date = today()) {
+  const acts = activitiesOn(date);
+  const min = sum(acts.map((a) => num(a.min) || 0));
+  const kcal = sum(acts.map((a) => a.kcal || 0));
+  return `<div class="card">
+    <div class="row between"><h2>Cardio</h2><span class="small muted num">${acts.length ? `${min} min · ${kcal} kcal today` : 'nothing yet today'}</span></div>
+    <div class="chips" style="margin-top:6px">${cardioChips(date)}<button class="chip" data-a="act-other">${ui.actOther ? '× Close' : '+ Other'}</button></div>
+    ${ui.actOther ? otherCardioRow(date) : ''}
+    ${acts.length ? `<div style="margin-top:6px">${activityRows(date)}</div>` : ''}
+  </div>`;
+}
+
+/** Full exercise card on the Diet tab: workouts + cardio for that day. */
 function activityCard(date) {
   const ws = S.workouts.filter((w) => w.date === date);
   const acts = activitiesOn(date);
@@ -68,27 +117,31 @@ function activityCard(date) {
     <div class="meal-head"><h3>Exercise</h3><span class="small muted num">${total} kcal</span></div>
     ${ws.map((w) => { const st = workoutStats(w); return `<div class="list-item"><div class="grow"><div>${esc(w.name)} workout</div>
       <div class="food-macros">${st.dur ? `${st.dur} min · ` : ''}${st.sets} sets · estimate</div></div><div class="num" style="text-align:right">${workoutBurn(w)}<div class="tiny muted">kcal</div></div></div>`; }).join('')}
-    ${acts.map((a, k) => `<div class="list-item"><div class="grow"><div>${esc(a.name)}</div><div class="food-macros">${a.min} min · estimate</div></div>
-      <div class="num" style="text-align:right">${a.kcal}<div class="tiny muted">kcal</div></div><button class="icon-btn" data-a="act-del" data-k="${k}" aria-label="Delete">✕</button></div>`).join('')}
+    ${activityRows(date)}
     ${!ws.length && !acts.length ? '<div class="small muted">No exercise logged.</div>' : ''}
-    <div class="row" style="margin-top:8px">
-      <select id="act-type" class="grow" style="min-width:0">${ACTIVITIES.map(([n], k) => `<option value="${k}">${esc(n)}</option>`).join('')}</select>
-      <input id="act-min" type="number" inputmode="numeric" placeholder="min" style="width:72px">
-      <button class="btn sm" data-a="act-add">Add</button>
-    </div>
+    <div class="chips" style="margin-top:8px">${cardioChips(date)}</div>
+    ${otherCardioRow(date)}
     <p class="tiny muted" style="margin:8px 0 0">Estimates from standard activity values and ${guessed ? 'an assumed 165 lb (log your weight for accuracy)' : 'your bodyweight'}.
-      ${S.settings.addExercise ? 'Added to today’s calorie budget.' : 'Not added to your budget (change in Plan → Settings).'}</p>
+      ${S.settings.addExercise ? 'Added to the day’s calorie budget.' : 'Not added to your budget (change in Plan → Settings).'}</p>
   </div>`;
 }
 
+function addActivity(date, name, min) {
+  (S.activity[date] ||= []).push({ id: uid(), name, min, kcal: Math.round(kcalFor(metOf(name), weightKg(date).kg, min)) });
+  save(); render();
+  const t = sum(activitiesOn(date).map((a) => a.kcal || 0));
+  toast(`${shortName(name)} ${min} min added · ${t} kcal of cardio ${date === today() ? 'today' : 'that day'}`);
+}
+
 const activityActions = {
-  'act-add'() {
-    const [name, met] = ACTIVITIES[Number($('#act-type').value)] || [];
+  'act-quick'(d) { addActivity(d.d || today(), d.n, Number(d.m)); },
+  'act-add'(d) {
+    const [name] = ACTIVITIES[Number($('#act-type').value)] || [];
     const min = num($('#act-min').value);
     if (!name || !(min > 0)) return toast('Enter how many minutes');
-    const d = ui.dietDate;
-    (S.activity[d] ||= []).push({ id: uid(), name, min, kcal: Math.round(kcalFor(met, weightKg(d).kg, min)) });
-    save(); render(); toast(`${name} added`);
+    ui.actOther = false;
+    addActivity(d.d || ui.dietDate, name, min);
   },
-  'act-del'(d) { S.activity[ui.dietDate].splice(d.k, 1); save(); render(); },
+  'act-other'() { ui.actOther = !ui.actOther; render(); },
+  'act-del'(d) { const date = d.d || ui.dietDate; S.activity[date].splice(d.k, 1); save(); render(); },
 };

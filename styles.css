@@ -350,3 +350,4 @@ select.variant { margin-top: 10px; width: 100%; min-height: 36px; padding: 6px 3
 .rest.hold { border-color: var(--protein); }
 .rest.hold.done { border-color: var(--good); }
 .hold-btn { margin: 2px 0 8px; font-weight: 600; }
+.cardio-chip { font-weight: 600; }
